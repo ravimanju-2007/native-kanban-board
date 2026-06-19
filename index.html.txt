@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Native HTML5 Drag & Drop Kanban Board</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header>
+    <h1>Kanban Board</h1>
+    
+    <div class="controls">
+      <input type="text" id="search-input" placeholder="Search cards by title or description..." aria-label="Search cards">
+      <div class="priority-filters" role="group" aria-label="Filter by priority">
+        <button class="filter-btn active" data-priority="all">All</button>
+        <button class="filter-btn" data-priority="P1">P1</button>
+        <button class="filter-btn" data-priority="P2">P2</button>
+        <button class="filter-btn" data-priority="P3">P3</button>
+        <button class="filter-btn" data-priority="P4">P4</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="board-container">
+    
+    <div class="column" data-id="backlog">
+      <div class="column-header">
+        <h2>Backlog</h2>
+        <span class="card-count" id="count-backlog">0</span>
+      </div>
+      <div class="cards-container"></div>
+      <div class="add-card-wrapper">
+        <button class="add-btn">+ Add Card</button>
+        <div class="add-form hidden">
+          <textarea placeholder="Enter a title for this card..." class="new-card-title"></textarea>
+          <textarea placeholder="Enter an optional description..." class="new-card-desc"></textarea>
+          <div class="form-row">
+            <select class="new-card-priority">
+              <option value="P1">P1 (High)</option>
+              <option value="P2">P2 (Medium)</option>
+              <option value="P3">P3 (Low)</option>
+              <option value="P4" selected>P4 (None)</option>
+            </select>
+            <div class="form-actions">
+              <button class="confirm-btn">Confirm</button>
+              <button class="cancel-btn">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="column" data-id="todo">
+      <div class="column-header">
+        <h2>To Do</h2>
+        <span class="card-count" id="count-todo">0</span>
+      </div>
+      <div class="cards-container"></div>
+      <div class="add-card-wrapper">
+        <button class="add-btn">+ Add Card</button>
+        <div class="add-form hidden">
+          <textarea placeholder="Enter a title for this card..." class="new-card-title"></textarea>
+          <textarea placeholder="Enter an optional description..." class="new-card-desc"></textarea>
+          <div class="form-row">
+            <select class="new-card-priority">
+              <option value="P1">P1</option>
+              <option value="P2">P2</option>
+              <option value="P3">P3</option>
+              <option value="P4" selected>P4</option>
+            </select>
+            <div class="form-actions">
+              <button class="confirm-btn">Confirm</button>
+              <button class="cancel-btn">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="column" data-id="inprogress">
+      <div class="column-header">
+        <h2>In Progress</h2>
+        <span class="card-count" id="count-inprogress">0</span>
+      </div>
+      <div class="cards-container"></div>
+      <div class="add-card-wrapper">
+        <button class="add-btn">+ Add Card</button>
+        <div class="add-form hidden">
+          <textarea placeholder="Enter a title for this card..." class="new-card-title"></textarea>
+          <textarea placeholder="Enter an optional description..." class="new-card-desc"></textarea>
+          <div class="form-row">
+            <select class="new-card-priority">
+              <option value="P1">P1</option>
+              <option value="P2">P2</option>
+              <option value="P3">P3</option>
+              <option value="P4" selected>P4</option>
+            </select>
+            <div class="form-actions">
+              <button class="confirm-btn">Confirm</button>
+              <button class="cancel-btn">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="column" data-id="done">
+      <div class="column-header">
+        <h2>Done</h2>
+        <span class="card-count" id="count-done">0</span>
+      </div>
+      <div class="cards-container"></div>
+      <div class="add-card-wrapper">
+        <button class="add-btn">+ Add Card</button>
+        <div class="add-form hidden">
+          <textarea placeholder="Enter a title for this card..." class="new-card-title"></textarea>
+          <textarea placeholder="Enter an optional description..." class="new-card-desc"></textarea>
+          <div class="form-row">
+            <select class="new-card-priority">
+              <option value="P1">P1</option>
+              <option value="P2">P2</option>
+              <option value="P3">P3</option>
+              <option value="P4" selected>P4</option>
+            </select>
+            <div class="form-actions">
+              <button class="confirm-btn">Confirm</button>
+              <button class="cancel-btn">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <div id="accessibility-menu" class="context-menu hidden" role="dialog" aria-label="Card Actions">
+    <button data-action="move-next">Move to Next Column</button>
+    <button data-action="delete">Delete Card</button>
+    <button data-action="close">Cancel</button>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

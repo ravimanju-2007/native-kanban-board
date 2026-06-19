@@ -1,0 +1,370 @@
+// --- STATE MANAGEMENT (Requirement 5) ---
+let boardState = {
+  backlog: [],
+  todo: [],
+  inprogress: [],
+  done: []
+};
+
+// Global filter variables (Requirement 6)
+let searchFilterString = '';
+let selectedPriorityFilter = 'all';
+
+// Initialize System App Engine Loop
+document.addEventListener('DOMContentLoaded', () => {
+  loadFromLocalStorage();
+  renderBoard();
+  initGlobalEventListeners();
+});
+
+function saveToLocalStorage() {
+  localStorage.setItem('kanbanBoardState', JSON.stringify(boardState));
+}
+
+function loadFromLocalStorage() {
+  const saved = localStorage.getItem('kanbanBoardState');
+  if (saved) {
+    try {
+      boardState = JSON.parse(saved);
+    } catch (e) {
+      console.error("Error reading data from local store definitions", e);
+    }
+  }
+}
+
+// --- RENDERING PIPELINE ---
+function renderBoard() {
+  const columns = ['backlog', 'todo', 'inprogress', 'done'];
+  
+  columns.forEach(colId => {
+    const columnEl = document.querySelector(`.column[data-id="${colId}"]`);
+    const containerEl = columnEl.querySelector('.cards-container');
+    const countEl = document.getElementById(`count-${colId}`);
+    
+    containerEl.innerHTML = '';
+    const cardsArray = boardState[colId] || [];
+    countEl.textContent = cardsArray.length;
+
+    cardsArray.forEach((card, index) => {
+      const cardEl = createCardElement(card, colId, index);
+      containerEl.appendChild(cardEl);
+    });
+    
+    setupColumnDropZone(containerEl, colId);
+  });
+  applyFilters();
+}
+
+// --- CARD ELEMENT CREATION (Requirements 1, 2, 3, 4, 7) ---
+function createCardElement(card, columnId, index) {
+  const cardEl = document.createElement('div');
+  cardEl.classList.add('kanban-card', card.priority.toLowerCase());
+  cardEl.setAttribute('draggable', 'true');
+  cardEl.setAttribute('tabindex', '0'); // Requirement 7 Keyboard Nav Hook
+  cardEl.setAttribute('data-id', card.id);
+  cardEl.setAttribute('data-column', columnId);
+  cardEl.setAttribute('data-index', index);
+
+  cardEl.innerHTML = `
+    <div class="card-header-row">
+      <span class="card-title" data-field="title">${escapeHTML(card.title)}</span>
+      <button class="card-actions-menu-btn" aria-label="Open task actions menu">⋮</button>
+    </div>
+    <div class="card-desc" data-field="description">${escapeHTML(card.description || 'Click to add a description...')}</div>
+    <div class="card-footer">
+      <span class="badge">${card.priority}</span>
+      <select class="change-priority-select" aria-label="Change priority">
+        <option value="P1" ${card.priority === 'P1' ? 'selected' : ''}>P1</option>
+        <option value="P2" ${card.priority === 'P2' ? 'selected' : ''}>P2</option>
+        <option value="P3" ${card.priority === 'P3' ? 'selected' : ''}>P3</option>
+        <option value="P4" ${card.priority === 'P4' ? 'selected' : ''}>P4</option>
+      </select>
+    </div>
+  `;
+
+  // --- NATIVE DRAG & DROP EVENTS (Requirement 1) ---
+  cardEl.addEventListener('dragstart', (e) => {
+    cardEl.classList.add('dragging');
+    e.dataTransfer.setData('text/plain', JSON.stringify({ cardId: card.id, sourceColumn: columnId }));
+  });
+
+  cardEl.addEventListener('dragend', () => {
+    cardEl.classList.remove('dragging');
+    document.querySelectorAll('.cards-container').forEach(c => c.classList.remove('drag-over'));
+  });
+
+  // --- INLINE EDITING TRIGGER EVENTS (Requirement 3) ---
+  const titleEl = cardEl.querySelector('.card-title');
+  const descEl = cardEl.querySelector('.card-desc');
+
+  titleEl.addEventListener('dblclick', () => makeEditable(titleEl, card.id, columnId, 'title'));
+  descEl.addEventListener('dblclick', () => makeEditable(descEl, card.id, columnId, 'description'));
+
+  // Priority quick mutation trigger element change listener
+  cardEl.querySelector('.change-priority-select').addEventListener('change', (e) => {
+    card.priority = e.target.value;
+    saveToLocalStorage();
+    renderBoard();
+  });
+
+  // --- ACCESSIBILITY TRIGGER EVENTS (Requirement 7) ---
+  cardEl.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      showAccessibilityMenu(cardEl, card.id, columnId);
+    }
+  });
+
+  return cardEl;
+}
+
+// --- REQUIREMENT 3: INLINE EDITING HANDLING ENGINE ---
+function makeEditable(element, cardId, columnId, field) {
+  const originalText = element.textContent === 'Click to add a description...' ? '' : element.textContent;
+  const inputEl = document.createElement('textarea');
+  inputEl.classList.add('edit-input');
+  inputEl.value = originalText;
+  
+  const parent = element.parentNode;
+  parent.replaceChild(inputEl, element);
+  inputEl.focus();
+
+  let finished = false;
+
+  const saveChanges = () => {
+    if (finished) return;
+    finished = true;
+    const newValue = inputEl.value.trim() || (field === 'title' ? 'Untitled Task' : '');
+    
+    const card = boardState[columnId].find(c => c.id === cardId);
+    if (card) {
+      card[field] = newValue;
+      saveToLocalStorage();
+    }
+    renderBoard();
+  };
+
+  const revertChanges = () => {
+    if (finished) return;
+    finished = true;
+    renderBoard();
+  };
+
+  inputEl.addEventListener('blur', saveChanges);
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      saveChanges();
+    }
+    if (e.key === 'Escape') {
+      revertChanges();
+    }
+  });
+}
+
+// --- REQUIREMENT 1: ADVANCED MID-LIST DROPPING MATHS ---
+function setupColumnDropZone(container, targetColumnId) {
+  container.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    container.classList.add('drag-over');
+  });
+
+  container.addEventListener('dragleave', () => {
+    container.classList.remove('drag-over');
+  });
+
+  container.addEventListener('drop', (e) => {
+    e.preventDefault();
+    container.classList.remove('drag-over');
+    
+    const dragData = JSON.parse(e.dataTransfer.getData('text/plain'));
+    const { cardId, sourceColumn } = dragData;
+    
+    // Find the item payload metadata structures
+    const sourceList = boardState[sourceColumn];
+    const targetList = boardState[targetColumnId];
+    const cardIndex = sourceList.findIndex(c => c.id === cardId);
+    if (cardIndex === -1) return;
+
+    const [movedCard] = sourceList.splice(cardIndex, 1);
+
+    // Calculate vertical drop landing point dynamically 
+    const afterElement = getDragAfterElement(container, e.clientY);
+    
+    if (afterElement == null) {
+      targetList.push(movedCard);
+    } else {
+      const targetIndex = parseInt(afterElement.getAttribute('data-index'));
+      targetList.splice(targetIndex, 0, movedCard);
+    }
+
+    saveToLocalStorage();
+    renderBoard();
+  });
+}
+
+function getDragAfterElement(container, y) {
+  const draggableElements = [...container.querySelectorAll('.kanban-card:not(.dragging)')];
+
+  return draggableElements.reduce((closest, child) => {
+    const box = child.getBoundingClientRect();
+    const offset = y - box.top - box.height / 2;
+    if (offset < 0 && offset > closest.offset) {
+      return { offset: offset, element: child };
+    } else {
+      return closest;
+    }
+  }, { offset: Number.NEGATIVE_INFINITY }).element;
+}
+
+// --- REQUIREMENT 6: SEARCH & COMBINED FILTERS LOGIC ---
+function applyFilters() {
+  const cards = document.querySelectorAll('.kanban-card');
+  
+  cards.forEach(cardEl => {
+    const cardId = cardEl.getAttribute('data-id');
+    const columnId = cardEl.getAttribute('data-column');
+    const cardData = boardState[columnId].find(c => c.id === cardId);
+    
+    if (!cardData) return;
+
+    const matchesSearch = cardData.title.toLowerCase().includes(searchFilterString) || 
+                          cardData.description.toLowerCase().includes(searchFilterString);
+                          
+    const matchesPriority = selectedPriorityFilter === 'all' || cardData.priority === selectedPriorityFilter;
+
+    if (matchesSearch && matchesPriority) {
+      cardEl.classList.remove('filtered-out');
+    } else {
+      cardEl.classList.add('filtered-out');
+    }
+  });
+}
+
+// --- REQUIREMENT 2: CARD INLINE ACTION CREATION FORMS ---
+function initGlobalEventListeners() {
+  document.querySelectorAll('.column').forEach(columnEl => {
+    const addBtn = columnEl.querySelector('.add-btn');
+    const addForm = columnEl.querySelector('.add-form');
+    const cancelBtn = columnEl.querySelector('.cancel-btn');
+    const confirmBtn = columnEl.querySelector('.confirm-btn');
+    const colId = columnEl.getAttribute('data-id');
+
+    addBtn.addEventListener('click', () => {
+      addBtn.classList.add('hidden');
+      addForm.classList.remove('hidden');
+      addForm.querySelector('.new-card-title').focus();
+    });
+
+    const closeForm = () => {
+      addForm.classList.add('hidden');
+      addBtn.classList.remove('hidden');
+      addForm.querySelector('.new-card-title').value = '';
+      addForm.querySelector('.new-card-desc').value = '';
+    };
+
+    cancelBtn.addEventListener('click', closeForm);
+
+    confirmBtn.addEventListener('click', () => {
+      const title = addForm.querySelector('.new-card-title').value.trim();
+      const description = addForm.querySelector('.new-card-desc').value.trim();
+      const priority = addForm.querySelector('.new-card-priority').value;
+
+      if (!title) {
+        alert('Task title is mandatory.');
+        return;
+      }
+
+      const newCard = {
+        id: crypto.randomUUID(), // Requirement 2 Specs dynamic UUID
+        title,
+        description,
+        priority,
+        timestamp: Date.now()
+      };
+
+      boardState[colId].push(newCard);
+      saveToLocalStorage();
+      renderBoard();
+      closeForm();
+    });
+  });
+
+  // Wire up filter controls input handlers
+  document.getElementById('search-input').addEventListener('input', (e) => {
+    searchFilterString = e.target.value.toLowerCase();
+    applyFilters();
+  });
+
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedPriorityFilter = btn.getAttribute('data-priority');
+      applyFilters();
+    });
+  });
+}
+
+// --- REQUIREMENT 7: KEYBOARD CONTEXT MENU ACCESSIBILITY ENGINE ---
+const accMenu = document.getElementById('accessibility-menu');
+let activeAccCardContext = null;
+
+function showAccessibilityMenu(cardEl, cardId, columnId) {
+  activeAccCardContext = { cardEl, cardId, columnId };
+  const rect = cardEl.getBoundingClientRect();
+  
+  accMenu.style.top = `${rect.top + window.scrollY + 30}px`;
+  accMenu.style.left = `${rect.left + window.scrollX + 10}px`;
+  accMenu.classList.remove('hidden');
+  
+  // Focus first item inside menu loop context overlay
+  accMenu.querySelector('button').focus();
+}
+
+accMenu.addEventListener('click', (e) => {
+  const action = e.target.getAttribute('data-action');
+  if (!action || !activeAccCardContext) return closeAccMenu();
+
+  const { cardId, columnId, cardEl } = activeAccCardContext;
+  const currentList = boardState[columnId];
+  const cardIdx = currentList.findIndex(c => c.id === cardId);
+
+  if (action === 'move-next') {
+    const columnsOrder = ['backlog', 'todo', 'inprogress', 'done'];
+    const currentOrderIdx = columnsOrder.indexOf(columnId);
+    const nextOrderIdx = (currentOrderIdx + 1) % columnsOrder.length;
+    const nextColumnId = columnsOrder[nextOrderIdx];
+
+    const [card] = currentList.splice(cardIdx, 1);
+    boardState[nextColumnId].push(card);
+  } else if (action === 'delete') {
+    currentList.splice(cardIdx, 1);
+  }
+
+  saveToLocalStorage();
+  renderBoard();
+  closeAccMenu();
+});
+
+function closeAccMenu() {
+  accMenu.classList.add('hidden');
+  if (activeAccCardContext) {
+    activeAccCardContext.cardEl.focus();
+  }
+  activeAccCardContext = null;
+}
+
+// Global click dismiss hooks tracking
+window.addEventListener('click', (e) => {
+  if (!accMenu.contains(e.target) && !e.target.classList.contains('card-actions-menu-btn')) {
+    accMenu.classList.add('hidden');
+  }
+});
+
+// Helper tool to secure inputs
+function escapeHTML(str) {
+  return str.replace(/[&<>'"]/g, 
+    tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+  );
+}
